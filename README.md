@@ -196,9 +196,9 @@ Here are some screenshots demonstrating the functionality of Zotero MCP:
 
 ## 🔧 API Reference (MCP Tools)
 
-The integrated MCP server provides **20 tools** in 5 categories:
+The integrated MCP server provides tools in these categories:
 
-### 1. Search & Query (7 tools)
+### 1. Search & Query
 
 #### `search_library`
 Advanced library search with multi-dimensional filtering, boolean operators, relevance scoring, and intelligent mode control.
@@ -224,6 +224,10 @@ Get item abstract/summary. Params: `itemKey` (required), `format` (json/text).
 #### `get_content`
 Unified content extraction: PDF full-text, notes, abstracts, webpage snapshots from items or specific attachments.
 - `itemKey`, `attachmentKey`, `mode`, `include` (pdf/attachments/notes/abstract/webpage), `contentControl`, `format` (json/text)
+
+#### `lookup_identifier`
+Retrieve item metadata for a DOI, ISBN, PMID, arXiv ID, or identifier URL through a running zotero/translation-server instance.
+- `identifier` (required), `translationServerUrl` (defaults to `http://127.0.0.1:1969`)
 
 ### 2. Collection Management (4 tools)
 
@@ -258,7 +262,7 @@ Get semantic search service status and index statistics. No parameters required.
 Access cached full-text content database (read-only).
 - `action` (required: list/search/get/stats), `query`, `itemKeys`, `limit`
 
-### 5. Write Operations (4 tools, can be disabled in preferences)
+### 5. Write Operations (can be disabled in preferences)
 
 #### `write_note`
 Create or modify Zotero notes. Supports Markdown auto-conversion to HTML.
@@ -275,6 +279,10 @@ Update metadata fields on items (title, abstract, date, DOI, creators, etc.).
 #### `write_item`
 Create new items or reparent existing attachments.
 - `action` (required: create/reparent), `itemType`, `fields`, `creators`, `tags`, `attachmentKeys`, `parentKey`
+
+#### `add_item_by_identifier`
+Create Zotero item(s) from a DOI, ISBN, PMID, arXiv ID, or identifier URL through a running zotero/translation-server instance.
+- `identifier` (required), `libraryID`, `collectionKeys`, `saveAttachments`, `translationServerUrl`
 
 ---
 

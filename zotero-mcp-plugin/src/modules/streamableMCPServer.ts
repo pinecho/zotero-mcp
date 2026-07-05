@@ -20,6 +20,7 @@ import { UnifiedContentExtractor } from './unifiedContentExtractor';
 import { SmartAnnotationExtractor } from './smartAnnotationExtractor';
 import { MCPSettingsService } from './mcpSettingsService';
 import { getSemanticSearchService, SemanticSearchService } from './semantic';
+import { TranslationServerIdentifierService } from './translationServerIdentifierService';
 
 export interface MCPRequest {
   jsonrpc: '2.0';
@@ -425,6 +426,24 @@ export class StreamableMCPServer {
           },
           description: 'Requires at least one of: q (query), colors, or tags'
         },
+      },
+      {
+        name: 'lookup_identifier',
+        description: 'Retrieve Zotero metadata from an identifier using a zotero/translation-server /search endpoint. Requires a running translation-server and does not use fallback metadata providers.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            identifier: {
+              type: 'string',
+              description: 'Identifier or identifier URL to resolve, such as a DOI, ISBN, PMID, or arXiv ID.'
+            },
+            translationServerUrl: {
+              type: 'string',
+              description: 'Base URL for translation-server. Defaults to http://127.0.0.1:1969. You may also pass the full /search URL.'
+            }
+          },
+          required: ['identifier']
+        }
       },
       {
         name: 'get_item_details',
@@ -1065,6 +1084,37 @@ export class StreamableMCPServer {
           },
           required: ['action']
         }
+      },
+      {
+        name: 'add_item_by_identifier',
+        description: 'Create Zotero item(s) from an identifier using a zotero/translation-server /search endpoint. Requires write operations to be enabled and a running translation-server.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            identifier: {
+              type: 'string',
+              description: 'Identifier or identifier URL to resolve, such as a DOI, ISBN, PMID, or arXiv ID.'
+            },
+            libraryID: {
+              type: 'number',
+              description: 'Optional target Zotero library ID. Defaults to the user library when omitted.'
+            },
+            collectionKeys: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Optional collection keys. Created items will be added to these collections.'
+            },
+            saveAttachments: {
+              type: 'boolean',
+              description: 'When true, let Zotero try to save attachments described by translation-server output. Defaults to false.'
+            },
+            translationServerUrl: {
+              type: 'string',
+              description: 'Base URL for translation-server. Defaults to http://127.0.0.1:1969. You may also pass the full /search URL.'
+            }
+          },
+          required: ['identifier']
+        }
       }
     ];
 
@@ -1078,7 +1128,7 @@ export class StreamableMCPServer {
     // Filter out write tools if write operations are disabled (default: disabled)
     const writeEnabled = Zotero.Prefs.get('extensions.zotero.zotero-mcp-plugin.write.enabled', true);
     const writeToolNames = new Set([
-      'write_note', 'write_tag', 'write_metadata', 'write_item',
+      'write_note', 'write_tag', 'write_metadata', 'write_item', 'add_item_by_identifier',
     ]);
     const finalTools = writeEnabled === true
       ? filteredTools
@@ -1115,6 +1165,13 @@ export class StreamableMCPServer {
             throw new Error('Either q (query), colors, or tags filter is required');
           }
           result = await this.callSearchAnnotations(args);
+          break;
+
+        case 'lookup_identifier':
+          if (!args?.identifier) {
+            throw new Error('identifier is required');
+          }
+          result = await TranslationServerIdentifierService.lookupIdentifier(args);
           break;
 
         case 'get_item_details':
@@ -1328,6 +1385,18 @@ export class StreamableMCPServer {
           break;
         }
 
+        case 'add_item_by_identifier': {
+          const writeEnabled5 = Zotero.Prefs.get('extensions.zotero.zotero-mcp-plugin.write.enabled', true);
+          if (writeEnabled5 !== true) {
+            throw new Error('Write operations are currently disabled. Please go to Zotero → Tools → Add-ons → Zotero MCP Plugin → Preferences, and enable "Write Operations" to use this feature.');
+          }
+          if (!args?.identifier) {
+            throw new Error('identifier is required');
+          }
+          result = await TranslationServerIdentifierService.addItemByIdentifier(args);
+          break;
+        }
+
         default:
           throw new Error(`Unknown tool: ${name}`);
       }
@@ -1403,7 +1472,7 @@ export class StreamableMCPServer {
       setTimeout(() => reject(new Error("Search timed out after 25 seconds. Try narrowing your query or reducing the limit.")), SEARCH_TIMEOUT_MS);
     });
     const response = await Promise.race([searchPromise, timeoutPromise]);
-    let result = response.body ? JSON.parse(response.body) : response;
+    const result = response.body ? JSON.parse(response.body) : response;
     
     // Add mode information to metadata
     if (result && typeof result === 'object') {
@@ -1453,7 +1522,7 @@ export class StreamableMCPServer {
     
     // Call the dedicated item details handler
     const response = await handleGetItem({ 1: itemKey }, queryParams);
-    let result = response.body ? JSON.parse(response.body) : response;
+    const result = response.body ? JSON.parse(response.body) : response;
     
     // Add mode information to metadata
     if (result && typeof result === 'object') {
@@ -1525,7 +1594,7 @@ export class StreamableMCPServer {
     }
     
     const response = await handleGetCollections(collectionParams);
-    let result = response.body ? JSON.parse(response.body) : response;
+    const result = response.body ? JSON.parse(response.body) : response;
     
     // Add mode information to metadata
     if (result && typeof result === 'object') {
@@ -1672,7 +1741,7 @@ export class StreamableMCPServer {
     }
     
     const response = await handleSearchFulltext(searchParams);
-    let result = response.body ? JSON.parse(response.body) : response;
+    const result = response.body ? JSON.parse(response.body) : response;
     
     // Add mode information to metadata
     if (result && typeof result === 'object') {
@@ -2736,6 +2805,7 @@ export class StreamableMCPServer {
         'search_libraries',
         'search_library',
         'search_annotations',
+        'lookup_identifier',
         'get_item_details',
         'get_annotations',
         'get_content',
@@ -2755,7 +2825,8 @@ export class StreamableMCPServer {
         'write_note',
         'write_tag',
         'write_metadata',
-        'write_item'
+        'write_item',
+        'add_item_by_identifier'
       ],
       transport: {
         type: "streamable-http",
