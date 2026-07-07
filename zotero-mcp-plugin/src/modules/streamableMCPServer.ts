@@ -1438,7 +1438,9 @@ export class StreamableMCPServer {
     return result;
   }
 
-  private async callSearchLibrary(args: any): Promise<any> {
+  private async callSearchLibrary(args: any = {}): Promise<any> {
+    args = args || {};
+
     // Apply mode-based defaults before creating search params
     const effectiveMode = args.mode || MCPSettingsService.get('content.mode');
     const modeConfig = this.getSearchModeConfiguration(effectiveMode);
@@ -2835,19 +2837,19 @@ export class StreamableMCPServer {
     const modeConfigs = {
       'minimal': {
         contextLength: 100,
-        maxResults: 20
+        maxResults: 5
       },
       'preview': {
-        contextLength: 200,
-        maxResults: 50  
+        contextLength: 150,
+        maxResults: 15
       },
       'standard': {
-        contextLength: 250,
-        maxResults: 100
+        contextLength: 200,
+        maxResults: 25
       },
       'complete': {
         contextLength: 400,
-        maxResults: 200
+        maxResults: 100
       }
     };
 
@@ -2860,16 +2862,16 @@ export class StreamableMCPServer {
   private getSearchModeConfiguration(mode: string): any {
     const modeConfigs = {
       'minimal': {
-        limit: 30
+        limit: 10
       },
       'preview': {
-        limit: 100
+        limit: 25
       },
       'standard': {
-        limit: 200
+        limit: 25
       },
       'complete': {
-        limit: 500
+        limit: 100
       }
     };
 

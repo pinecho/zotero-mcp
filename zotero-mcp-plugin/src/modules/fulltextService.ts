@@ -281,6 +281,18 @@ export class FulltextService {
       } = options;
       ztoolkit.log(`[FulltextService] Searching fulltext for: "${query}"`);
 
+      if (!itemKeys || !Array.isArray(itemKeys) || itemKeys.length === 0) {
+        const cachedResult = await this.searchCachedFulltext(query, {
+          libraryID,
+          contextLength,
+          maxResults,
+          caseSensitive,
+        });
+        if (cachedResult) {
+          return cachedResult;
+        }
+      }
+
       const results = [];
       const searchRegex = new RegExp(
         query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 
@@ -365,6 +377,66 @@ export class FulltextService {
       ztoolkit.log(`[FulltextService] Error in searchFulltext: ${error}`, "error");
       throw error;
     }
+  }
+
+  private async searchCachedFulltext(query: string, options: any): Promise<any | null> {
+    try {
+      const { getVectorStore } = await import('./semantic/vectorStore');
+      const vectorStore = getVectorStore();
+      await vectorStore.initialize();
+
+      const cachedMatches = await vectorStore.searchCachedContent(query, {
+        limit: options.maxResults,
+        caseSensitive: options.caseSensitive,
+      });
+
+      const results = [];
+      for (const match of cachedMatches) {
+        const item = await Zotero.Items.getByLibraryAndKeyAsync(
+          options.libraryID,
+          match.itemKey,
+        );
+
+        results.push({
+          itemKey: match.itemKey,
+          title: item ? item.getDisplayTitle() : '',
+          itemType: item ? item.itemType : '',
+          totalMatches: match.matchCount,
+          matches: [
+            {
+              type: 'cached',
+              filename: null,
+              match: query,
+              context: this.trimContext(match.snippet, options.contextLength),
+              position: null,
+            },
+          ],
+          relevanceScore: match.matchCount,
+        });
+      }
+
+      return {
+        query,
+        totalResults: results.length,
+        results,
+        searchOptions: options,
+        searchedAt: new Date().toISOString(),
+        source: 'content_cache',
+      };
+    } catch (error) {
+      ztoolkit.log(
+        `[FulltextService] Cached fulltext search unavailable, falling back: ${error}`,
+        "warn",
+      );
+      return null;
+    }
+  }
+
+  private trimContext(context: string, contextLength: number): string {
+    if (!context || context.length <= contextLength * 2) {
+      return context || '';
+    }
+    return context.slice(0, contextLength * 2).trim() + '...';
   }
 
   /**
